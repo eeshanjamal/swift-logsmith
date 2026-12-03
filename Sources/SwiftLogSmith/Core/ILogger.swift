@@ -44,9 +44,10 @@ import Foundation
     ///
     /// If provided, the logger will use this tagger to inject tags (e.g., User ID, Session ID) out of the box into the final log output.
     ///
-    /// These tags go to this logger only, after the tags of the ``LogManager`` it belongs to, which go to every logger. Duplicates between the two
-    /// levels aren't merged or removed: a tag added at both reaches this logger twice. Register context every logger needs on the manager, and
-    /// context only this logger needs here.
+    /// > Note: These tags appear along with the tags of the ``LogManager`` it belongs to. Duplicates between the two aren't merged or removed,
+    /// so a tag added at both places appears twice.
+    /// >
+    /// > It's recommended to register contextual tags every logger needs on the manager, and logger-specific ones here.
     @objc var tagger: LogTagger? { get }
     
     /// A ``LogFormatter`` instance that determines the final structure and content of the log message.

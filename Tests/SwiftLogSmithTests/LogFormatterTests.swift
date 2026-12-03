@@ -230,7 +230,7 @@ final class LogFormatterTests: XCTestCase {
     /// Renders `metadata` the way `addMetadataPart()` does when it is given no format of its own.
     private func renderedByDefault(_ metadata: [String: String]) -> String {
         let formatter = LogFormatter.Builder().addMetadataPart().build()
-        return formatter.format(message: LogMessage(message: "", logType: .none, tags: [], metadata: metadata))
+        return formatter.format(message: LogMessage(message: "", logType: .none, tags: [], metadata: metadata, timestamp: Date()))
     }
     
     func testDefaultMetadataFormat_WithSeveralEntries_ShouldSortByKey() {

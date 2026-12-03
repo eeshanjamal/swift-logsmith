@@ -43,8 +43,7 @@ public import Foundation
 /// ```
 ///[D] [function: login, line: 123] The User logged in.
 /// ```
-/// >Note: Even though the `LogMessage` has a timestamp & metadata as well, they don't appear in the final log output because the custom formatter doesn't include them.
-/// A tag part with no `format` prints a ``InternalTagType/timestamp`` tag's own value, ISO 8601 in UTC; use the `format` closure's ``LogMessage/timestamp`` to show it differently.
+/// >Note: Even though the `LogMessage` has metadata as well, it doesn't appear in the final log output because the custom formatter doesn't include it.
 
 @objcMembers
 public final class LogFormatter: NSObject, Sendable {
@@ -64,8 +63,6 @@ public final class LogFormatter: NSObject, Sendable {
     /// ```
     /// 2026-11-15 15:37:38.994 +0530 [function: login, line: 123] [D] User logged in ["source": "LoginVC"]
     /// ```
-    /// The timestamp appears when an ``InternalTag`` of type ``InternalTagType/timestamp`` is added, in local time with milliseconds and its UTC offset.
-    /// It's formatted from ``LogMessage/timestamp``; the tag's own ``Tag/value`` holds the same moment as ISO 8601 in UTC.
     public static var `default`: LogFormatter {
             Builder()
             .addTagsPart(format: { _, message in timestampDisplayFormatter.string(from: message.timestamp) }, suffix: " ",
@@ -147,7 +144,7 @@ public final class LogFormatter: NSObject, Sendable {
         /// - Parameters:
         ///   - prefix: Text to be append before *this subset* of tags. By default, it will be an empty string.
         ///   - format: A closure to define specific format for *each individual tag*. It receives the tag and the ``LogMessage`` being formatted,
-        ///     so a tag's text can draw on the rest of the message (e.g., ``LogMessage/timestamp`` as a `Date` for a ``InternalTagType/timestamp`` tag). By default, it will return the tag's value.
+        ///     to read message properties a tag needs (e.g., ``LogMessage/timestamp`` for an ``InternalTagType/timestamp`` tag). By default, it will return the tag's value.
         ///   - separator: Text to insert between tags (if multiple tags are captured by the filter).
         ///   - suffix: Text to be append after *this subset* of tags. By default, it will be an empty string.
         ///   - filter: A closure to select which tags should be included in this part.

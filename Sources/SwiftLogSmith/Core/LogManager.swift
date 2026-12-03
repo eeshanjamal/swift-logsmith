@@ -188,9 +188,6 @@ public final class LogManager: NSObject, LogManagerOperations, LogTaggerOperatio
     /// call sites need not provide them. Callers that receive source information at runtime — such as a logging facade
     /// bridging into this manager — can forward the original call site.
     ///
-    /// > Note: The time of the call is captured as the first step, on the caller's thread, before the message is queued. It becomes
-    /// ``LogMessage/timestamp`` and the value of any ``InternalTagType/timestamp`` tag, so it records when the log was called rather than when it was processed.
-    ///
     /// - Parameters:
     ///   - message: The raw message string.
     ///   - logType: The severity type of the log.
@@ -253,7 +250,7 @@ public final class LogManager: NSObject, LogManagerOperations, LogTaggerOperatio
         if let logTagger = logTagger {
             let managerQueueLabel = queue.label
             logTagger.logTags(logType: logType) { logTags in
-                completion(LogTagsExtractor(callSite: callSite, managerQueueLabel: managerQueueLabel).extract(logTags: logTags))
+                completion(LogTagsExtractor().extract(logTags: logTags, callSite: callSite, managerQueueLabel: managerQueueLabel))
             }
         }
         else {
@@ -370,31 +367,26 @@ package struct LogCallSite: Sendable {
 
 /// A helper class that uses the visitor pattern to convert ``LogTag`` protocol instances into concrete ``Tag`` data instances.
 ///
-/// > Note: This class is not internally thread-safe and is marked as `@unchecked Sendable` because each instance handles a single extraction,
-/// on the serial queue of the ``LogTagger`` being read. It shouldn't be shared across concurrent domains before actually making it thread-safe.
+/// > Note: This class is not internally thread-safe and is marked as `@unchecked Sendable` because it is intended for use exclusively within the single-threaded context of the `LogTagger`'s serial dispatch queue. It shouldn't be shared across concurrent domains before actually making it thread-safe.
 private final class LogTagsExtractor: LogTagVisitor, @unchecked Sendable {
     
     /// Writes ``InternalTagType/timestamp`` tag values: ISO 8601 in UTC, as ``InternalTagType/valueFormat`` documents.
     private static let timestampValueFormatter = LockedDateFormatter(format: InternalTagType.timestampValueFormat, timeZone: TimeZone(identifier: "UTC")!)
 
     private var tags = [Tag]()
-    private let callSite: LogCallSite
-    private let managerQueueLabel: String
+    private var callSite: LogCallSite?
+    private var managerQueueLabel = ""
 
-    /// Creates an extractor for one log call.
+    /// Extracts and transforms a collection of ``LogTag`` into an array of ``Tag``.
     /// - Parameters:
+    ///   - logTags: The array of ``LogTag`` to process.
     ///   - callSite: The context of the log call, used for the values of ``InternalTag`` instances.
     ///   - managerQueueLabel: The label of the ``LogManager`` queue processing the log, used for any ``InternalTag`` of type `.managerQueueLabel`.
-    init(callSite: LogCallSite, managerQueueLabel: String) {
+    /// - Returns: An array of concrete ``Tag`` objects.
+    func extract(logTags: [any LogTag], callSite: LogCallSite, managerQueueLabel: String) -> [Tag] {
+        tags.removeAll()
         self.callSite = callSite
         self.managerQueueLabel = managerQueueLabel
-    }
-    
-    /// Extracts and transforms a collection of ``LogTag`` into an array of ``Tag``.
-    /// - Parameter logTags: The array of ``LogTag`` to process.
-    /// - Returns: An array of concrete ``Tag`` objects.
-    func extract(logTags: [any LogTag]) -> [Tag] {
-        tags.removeAll()
         logTags.forEach { logTag in
             logTag.visit(logTagVisitor: self)
         }
@@ -406,6 +398,10 @@ private final class LogTagsExtractor: LogTagVisitor, @unchecked Sendable {
     }
     
     func visit(internalTag: InternalTag) {
+        guard let callSite else {
+            assertionFailure("Internal tags are visited only through extract(logTags:callSite:managerQueueLabel:)")
+            return
+        }
         let value: String
         switch internalTag.internalTagType {
         case .file:

@@ -88,7 +88,7 @@ LogSmith.logD("User tapped button")
 Tags allow you to attach persistent context to your logs, making filtering and debugging easier.
 
 ```swift
-// Add the time of each log call, captured by the library with milliseconds
+// Add the time of each log call
 LogSmith.addTag(InternalTag(internalTagType: .timestamp))
 
 // Add a static tag
@@ -110,24 +110,25 @@ The library can also capture context about each log call for you, through an `In
 | `.callerThreadName` | The calling thread's name, `main`, or its thread ID in hex. |
 | `.callerQueueLabel` | The label of the dispatch queue the caller is running. |
 | `.callerName` | The calling thread's name if it has one, otherwise the queue label. |
-| `.managerQueueLabel` | The `LogManager` that processed the log, to tell several managers apart. |
-
-All of these are captured on the caller's thread before the log is queued, so the timestamp is the moment of the call and every logger sees the same values.
+| `.managerQueueLabel` | The `LogManager` instance that processed the log, to differentiate between multiple manager instances (if used). |
 
 #### Manager tags and logger tags
 
 Tags can live at two levels:
 
 - **Manager tags**, added with `LogSmith.addTag` (or `LogManager.addTag`), go to every logger. Use them for context every destination should show, such as the timestamp or the environment.
-- **Logger tags** live on a logger's own `LogTagger` and go to that logger only. Use them for context one destination needs, such as the caller's thread in a file log.
+- **Logger tags** live on a logger's own `LogTagger` and go to that logger only. Use them for context one destination needs, such as a launch session ID in a file log.
 
 ```swift
+// A file log outlives the launch that wrote it, so tag each line with that launch's session.
+// The value is fixed when the tag is created, so every line from this launch shares it.
 let fileTagger = LogTagger()
-fileTagger.addTag(InternalTag(internalTagType: .callerName))
+fileTagger.addTag(ExternalTag(identifier: "Session", value: UUID().uuidString))
 LogSmith.addLogger(newLogger: FileLogger(logTagger: fileTagger))
 ```
 
-A logger receives the manager's tags followed by its own, and the library doesn't merge or remove duplicates between the two. Adding the same tag at both levels gives that logger both copies, which `LogFormatter.default` prints one after the other. Choosing the level is up to you: register a tag once, at the level it belongs to. Duplicates can also be deliberate, with a logger's custom formatter rendering each copy its own way.
+> [!NOTE]
+> A logger receives the manager's tags followed by its own, and the library doesn't merge or remove duplicates between the two. Adding the same tag at both levels gives that logger both copies.
 
 ### 2. File Logging
 
@@ -177,13 +178,23 @@ LogSmith.log("Network status is stable")
 A tag part's `format` closure also receives the `LogMessage`, so a tag can be rendered from the rest of the message. For example, to show the timestamp as seconds since the epoch:
 
 ```swift
+// 1. Build a custom formatter that shows the timestamp tag as seconds since the epoch
 let epochFormatter = LogFormatter.Builder()
     .addTagsPart(format: { _, message in String(format: "%.3f", message.timestamp.timeIntervalSince1970) },
                  suffix: " ",
                  filter: { $0.tagType == .internal && $0.identifier == LogTagIdentifiers.timestamp })
     .addMessagePart()
     .build()
-// Output: 1794737258.994 Network status is stable
+
+// 2. Replace the default OSLogger with one using your custom formatter
+LogSmith.replaceDefaultLogger(with: OSLogger(logFormatter: epochFormatter))
+
+// 3. Add the timestamp tag and log a message
+LogSmith.addTag(InternalTag(internalTagType: .timestamp))
+LogSmith.log("Network status is stable")
+
+// Expected Output:
+// 1794737258.994 Network status is stable
 ```
 
 ### 4. Using as a swift-log Backend
