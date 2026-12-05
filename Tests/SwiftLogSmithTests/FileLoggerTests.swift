@@ -36,7 +36,7 @@ final class FileLoggerTests: XCTestCase {
         
         let logger = FileLogger(fileLoggerManager: manager)
         let messageText = "Test file logger integration"
-        let logMessage = LogMessage(message: messageText, logType: .info, tags: [], metadata: [:])
+        let logMessage = LogMessage(message: messageText, logType: .info, tags: [], metadata: [:], timestamp: Date())
         
         expectCompletion(description: "Write should complete", timeout: 2.0) { fulfill in
             logger.log(message: logMessage) { success in

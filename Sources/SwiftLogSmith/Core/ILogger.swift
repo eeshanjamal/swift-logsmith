@@ -43,6 +43,11 @@ import Foundation
     /// An optional ``LogTagger`` instance used to append contextual tags automatically to log messages.
     ///
     /// If provided, the logger will use this tagger to inject tags (e.g., User ID, Session ID) out of the box into the final log output.
+    ///
+    /// > Note: These tags appear along with the tags of the ``LogManager`` it belongs to. Duplicates between the two aren't merged or removed,
+    /// so a tag added at both places appears twice.
+    /// >
+    /// > It's recommended to register contextual tags every logger needs on the manager, and logger-specific ones here.
     @objc var tagger: LogTagger? { get }
     
     /// A ``LogFormatter`` instance that determines the final structure and content of the log message.

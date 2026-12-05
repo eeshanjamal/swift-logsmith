@@ -16,11 +16,12 @@ public import Foundation
 ///
 /// The default formatter produces logs in the following structure:
 /// ```
-/// Date [InternalTags] [LogType.symbolicValue] [ExternalTags] Message [Metadata]
+/// Timestamp [InternalTags] [LogType.symbolicValue] [ExternalTags] Message [Metadata]
 /// ```
+/// The timestamp is shown in local time with milliseconds and its UTC offset, when an ``InternalTagType/timestamp`` tag has been added.
 /// Metadata is written as a dictionary, sorted by key. An example log output using the default format:
 /// ```
-/// 2023-10-27 10:30:00 +0000 [function: login, line: 123] [D] User logged in ["source": "LoginVC"]
+/// 2026-11-15 15:37:38.994 +0530 [function: login, line: 123] [D] User logged in ["source": "LoginVC"]
 /// ```
 ///
 /// **Customization**
@@ -33,7 +34,7 @@ public import Foundation
 /// ```swift
 /// let myFormatter = LogFormatter.Builder()
 ///     .addTagsPart(prefix: "[", suffix: "] ", filter: { $0.identifier.uppercased() == "DEBUG" }) // Matches the symbolic tag
-///     .addTagsPart(prefix: "[", format: { "\($0.identifier): \($0.value)" }, suffix: "] ", filter: { $0.tagType == .internal })
+///     .addTagsPart(prefix: "[", format: { tag, _ in "\(tag.identifier): \(tag.value)" }, suffix: "] ", filter: { $0.tagType == .internal })
 ///     .addTagsPart(prefix: "[", separator: ", ", suffix: "] ")
 ///     .addMessagePart(prefix: "The ", suffix: ".")
 ///     .build()
@@ -42,28 +43,31 @@ public import Foundation
 /// ```
 ///[D] [function: login, line: 123] The User logged in.
 /// ```
-/// >Note: Even though the `LogMessage` have the date & metadata as well but just because custom formatter doesn't include it. It will not appear in the final log output.
+/// >Note: Even though the `LogMessage` has metadata as well, it doesn't appear in the final log output because the custom formatter doesn't include it.
 
 @objcMembers
 public final class LogFormatter: NSObject, Sendable {
     
     private let parts: [any LogPart]
     private static let logTypeValues = LogType.allCases.map { $0.stringValue }
-    
+    /// Shows the timestamp in ``default``: local time with milliseconds and its UTC offset.
+    private static let timestampDisplayFormatter = LockedDateFormatter(format: "yyyy-MM-dd HH:mm:ss.SSS Z", timeZone: .autoupdatingCurrent)
+
     /// A default formatter instance that provides a standard log structure.
     ///
     /// Format structure:
     /// ```
-    /// Date [InternalTags] [LogType.symbolicValue] [ExternalTags] Message [Metadata]
+    /// Timestamp [InternalTags] [LogType.symbolicValue] [ExternalTags] Message [Metadata]
     /// ```
     /// Example log output:
     /// ```
-    /// 2023-10-27 10:30:00 +0000 [function: login, line: 123] [D] User logged in ["source": "LoginVC"]
+    /// 2026-11-15 15:37:38.994 +0530 [function: login, line: 123] [D] User logged in ["source": "LoginVC"]
     /// ```
     public static var `default`: LogFormatter {
             Builder()
-            .addTagsPart(suffix: " ", filter: { $0.identifier == LogTagIdentifiers.date })
-            .addTagsPart(prefix: "[", format: {"\($0.identifier): \($0.value)"}, separator: ", ", suffix: "] ", filter: { $0.tagType == .internal })
+            .addTagsPart(format: { _, message in timestampDisplayFormatter.string(from: message.timestamp) }, suffix: " ",
+                         filter: { $0.tagType == .internal && $0.identifier == LogTagIdentifiers.timestamp })
+            .addTagsPart(prefix: "[", format: { tag, _ in "\(tag.identifier): \(tag.value)" }, separator: ", ", suffix: "] ", filter: { $0.tagType == .internal })
             .addTagsPart(prefix: "[", suffix: "] ", filter: { logTypeValues.contains($0.identifier) })
             .addTagsPart(prefix: "[", separator: ", ", suffix: "] ")
             .addMessagePart()
@@ -139,13 +143,14 @@ public final class LogFormatter: NSObject, Sendable {
         ///
         /// - Parameters:
         ///   - prefix: Text to be append before *this subset* of tags. By default, it will be an empty string.
-        ///   - format: A closure to define specific format for *each individual tag*. By default, it will return the tag's value.
+        ///   - format: A closure to define specific format for *each individual tag*. It receives the tag and the ``LogMessage`` being formatted,
+        ///     to read message properties a tag needs (e.g., ``LogMessage/timestamp`` for an ``InternalTagType/timestamp`` tag). By default, it will return the tag's value.
         ///   - separator: Text to insert between tags (if multiple tags are captured by the filter).
         ///   - suffix: Text to be append after *this subset* of tags. By default, it will be an empty string.
         ///   - filter: A closure to select which tags should be included in this part.
         /// - Returns: The `Builder` instance for chaining.
         @discardableResult
-        public func addTagsPart(prefix: String = "", format: @escaping @Sendable (Tag) -> String = { $0.value }, separator: String = " ",
+        public func addTagsPart(prefix: String = "", format: @escaping @Sendable (Tag, LogMessage) -> String = { tag, _ in tag.value }, separator: String = " ",
                                 suffix: String = "", filter: @escaping @Sendable (Tag) -> Bool = { _ in true }) -> Self {
             lock.lock()
             defer { lock.unlock() }
@@ -262,10 +267,10 @@ private final class LogTagPart: NSObject, LogPart {
     private let prefix: String
     private let suffix: String
     private let filter: @Sendable (Tag) -> Bool
-    private let format: @Sendable (Tag) -> String
+    private let format: @Sendable (Tag, LogMessage) -> String
     private let separator: String
 
-    init(prefix: String, format: @escaping @Sendable (Tag) -> String, separator: String,
+    init(prefix: String, format: @escaping @Sendable (Tag, LogMessage) -> String, separator: String,
          suffix: String, filter: @escaping @Sendable (Tag) -> Bool) {
         self.prefix = prefix
         self.format = format
@@ -278,7 +283,7 @@ private final class LogTagPart: NSObject, LogPart {
         let tagsToConsume = formattingState.consumeTags(where: filter)
         guard !tagsToConsume.isEmpty else { return "" }
 
-        let content = tagsToConsume.map(format).joined(separator: separator)
+        let content = tagsToConsume.map { format($0, logMessage) }.joined(separator: separator)
         return "\(prefix)\(content)\(suffix)"
     }
 }

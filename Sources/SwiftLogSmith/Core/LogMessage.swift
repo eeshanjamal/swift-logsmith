@@ -9,6 +9,9 @@
 public import Foundation
 
 /// An enum that distinguishes between different implementations of ``LogTag`` by associating a type to each one.
+#if hasAttribute(nonexhaustive)
+@nonexhaustive(warn)
+#endif
 @objc public enum TagType: Int, Sendable {
     
     /// This type represent ``InternalTag`` implementation.
@@ -85,13 +88,19 @@ public final class LogMessage: NSObject, Sendable {
     ///
     /// Recover the concrete type with a conditional cast. See ``LogPayload``.
     public let payload: (any LogPayload)?
+    /// The timestamp at which the log was called.
+    ///
+    /// It's captured when you call the log, rather than when a logger handles it.
+    /// Each logger gets its own `LogMessage` instance for a log call, but they all carry the same timestamp value.
+    public let timestamp: Date
 
-    internal init(message: String, logType: LogType, tags: [Tag], metadata: [String: String], payload: (any LogPayload)? = nil) {
+    internal init(message: String, logType: LogType, tags: [Tag], metadata: [String: String], payload: (any LogPayload)? = nil, timestamp: Date) {
         self.message = message
         self.logType = logType
         self.tags = tags
         self.metadata = metadata
         self.payload = payload
+        self.timestamp = timestamp
     }
 }
 

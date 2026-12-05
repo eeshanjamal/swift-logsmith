@@ -28,7 +28,7 @@ final class OSLoggerTests: XCTestCase {
         
         expectCompletion(description: "All logs should complete", fulfillmentCount: types.count) { fulfill in
             types.forEach { type in
-                logger.log(message: LogMessage(message: "Test message for \(type)", logType: type, tags: [], metadata: [:])) { success in
+                logger.log(message: LogMessage(message: "Test message for \(type)", logType: type, tags: [], metadata: [:], timestamp: Date())) { success in
                     XCTAssertTrue(success)
                     fulfill()
                 }
@@ -39,7 +39,7 @@ final class OSLoggerTests: XCTestCase {
     func testLog_WithUndefinedLogType_ShouldReturnFalse() {
 
         let logger = OSLogger()
-        let message = LogMessage(message: "Undefined test", logType: .undefined, tags: [], metadata: [:])
+        let message = LogMessage(message: "Undefined test", logType: .undefined, tags: [], metadata: [:], timestamp: Date())
         
         expectCompletion(description: "Completion should return false") { fulfill in
             logger.log(message: message) { success in
